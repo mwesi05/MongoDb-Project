@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Records Dashboard</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <h1>Records Dashboard</h1>
+    <p>FastAPI + MongoDB CRUD assignment</p>
+  </header>
+
+  <main class="container">
+    <!-- Status messages (success / error) are announced to screen readers -->
+    <div id="status" class="status" role="status" aria-live="polite" hidden></div>
+
+    <section class="panel" aria-labelledby="create-heading">
+      <h2 id="create-heading">Add a record</h2>
+      <form id="create-form" novalidate>
+        <div class="field">
+          <label for="title">Title <span class="req">(required)</span></label>
+          <input id="title" name="title" type="text" maxlength="100" required>
+        </div>
+        <div class="field">
+          <label for="category">Category</label>
+          <input id="category" name="category" type="text" maxlength="50">
+        </div>
+        <div class="field">
+          <label for="description">Description</label>
+          <textarea id="description" name="description" rows="3" maxlength="1000"></textarea>
+        </div>
+        <button id="create-btn" type="submit" class="btn primary">Add record</button>
+      </form>
+    </section>
+
+    <section class="panel" aria-labelledby="list-heading">
+      <div class="list-head">
+        <h2 id="list-heading">All records <span id="count" class="count"></span></h2>
+        <button id="refresh-btn" type="button" class="btn">Refresh</button>
+      </div>
+      <p id="loading" class="message" hidden>Loading records…</p>
+      <p id="empty" class="message" hidden>No records yet. Add your first one above.</p>
+      <div id="records" class="grid"></div>
+    </section>
+  </main>
+
+  <!-- Edit modal: the native <dialog> element -->
+  <dialog id="edit-dialog" aria-labelledby="edit-heading">
+    <form id="edit-form" novalidate>
+      <h2 id="edit-heading">Edit record</h2>
+      <input id="edit-id" type="hidden">
+      <div class="field">
+        <label for="edit-title">Title <span class="req">(required)</span></label>
+        <input id="edit-title" type="text" maxlength="100" required>
+      </div>
+      <div class="field">
+        <label for="edit-category">Category</label>
+        <input id="edit-category" type="text" maxlength="50">
+      </div>
+      <div class="field">
+        <label for="edit-description">Description</label>
+        <textarea id="edit-description" rows="3" maxlength="1000"></textarea>
+      </div>
+      <p id="edit-error" class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button id="edit-cancel" type="button" class="btn">Cancel</button>
+        <button id="edit-save" type="submit" class="btn primary">Save changes</button>
+      </div>
+    </form>
+  </dialog>
+
+  <footer class="site-footer">
+    Mwesigwa Caleb · Bugema University Main Campus · BSE, Year 2 Semester 1
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>
