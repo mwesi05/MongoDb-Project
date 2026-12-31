@@ -201,8 +201,8 @@ def get_pdf(record_id: str):
     )
 
 
-# ---------------------------------------------------------------------------
+# -------------------------------------------------------------------------
 # Frontend: serve the static files from the same origin (no CORS needed).
 # This MUST come last so it doesn't shadow /api/* and /docs.
-# ---------------------------------------------------------------------------
+# -------------------------------------------------------------------------
 app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
