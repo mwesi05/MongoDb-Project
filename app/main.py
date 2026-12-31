@@ -188,21 +188,4 @@ def upload_pdf(record_id: str, file: UploadFile = File(...)):
     return serialize({**old, **changes})
 
 
-@app.get("/api/records/{record_id}/pdf")
-def get_pdf(record_id: str):
-    """Open the attached PDF in the browser."""
-    doc = collection.find_one({"_id": parse_object_id(record_id)})
-    if doc is None or not doc.get("pdf_id"):
-        raise HTTPException(status_code=404, detail="PDF not found.")
-    return Response(
-        fs.get(doc["pdf_id"]).read(),
-        media_type="application/pdf",
-        headers={"Content-Disposition": f"inline; filename*=UTF-8''{quote(doc['pdf_name'])}"},
-    )
 
-
-# -------------------------------------------------------------------------
-# Frontend: serve the static files from the same origin (no CORS needed).
-# This MUST come last so it doesn't shadow /api/* and /docs.
-# -------------------------------------------------------------------------
-app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
