@@ -1,15 +1,16 @@
-
 import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
+from urllib.parse import quote
 
 from bson import ObjectId
 from bson.errors import InvalidId
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from gridfs import GridFS
 from pydantic import BaseModel, Field, field_validator
 from pymongo import DESCENDING, MongoClient, ReturnDocument
 from pymongo.errors import PyMongoError
@@ -23,7 +24,10 @@ MONGODB_URI = os.getenv("MONGODB_URI", "mongodb://localhost:27017")
 # serverSelectionTimeoutMS: fail after 3 seconds (instead of 30) if MongoDB is down.
 # tz_aware=True: datetimes read from MongoDB keep their UTC timezone info.
 client = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=3000, tz_aware=True)
-collection = client["crud_assignment"]["records"]
+db = client["crud_assignment"]
+collection = db["records"]
+fs = GridFS(db)                      # stores the PDF files
+MAX_PDF_BYTES = 5 * 1024 * 1024      # 5 MB limit
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -36,7 +40,7 @@ async def lifespan(app: FastAPI):
         print("OK: connected to MongoDB (database 'crud_assignment').")
     except PyMongoError:
         print("WARNING: cannot reach MongoDB. Is it running? "
-            "Check MONGODB_URI. API calls will return 503 until it is available.")
+              "Check MONGODB_URI. API calls will return 503 until it is available.")
     yield
     client.close()  # clean shutdown
 
@@ -50,7 +54,7 @@ async def mongo_error_handler(request: Request, exc: PyMongoError):
     return JSONResponse(
         status_code=503,
         content={"detail": "Database unavailable. Make sure MongoDB is running "
-                        "and MONGODB_URI is correct."},
+                           "and MONGODB_URI is correct."},
     )
 
 
@@ -97,6 +101,7 @@ def serialize(doc: dict) -> dict:
         "title": doc.get("title", ""),
         "description": doc.get("description", ""),
         "category": doc.get("category", ""),
+        "pdf_name": doc.get("pdf_name"),  # None if no PDF attached
         "created_at": doc["created_at"].isoformat() if doc.get("created_at") else None,
         "updated_at": doc["updated_at"].isoformat() if doc.get("updated_at") else None,
     }
@@ -150,11 +155,50 @@ def update_record(record_id: str, record: RecordIn):
 
 @app.delete("/api/records/{record_id}", status_code=204)
 def delete_record(record_id: str):
-    """DELETE: 204 No Content on success, 404 if it did not exist."""
-    result = collection.delete_one({"_id": parse_object_id(record_id)})
-    if result.deleted_count == 0:
+    """DELETE: remove the record and its PDF. 404 if it did not exist."""
+    doc = collection.find_one_and_delete({"_id": parse_object_id(record_id)})
+    if doc is None:
         raise HTTPException(status_code=404, detail="Record not found.")
+    if doc.get("pdf_id"):
+        fs.delete(doc["pdf_id"])
     return Response(status_code=204)
+
+
+# ---------------------------------------------------------------------------
+# PDF routes
+# ---------------------------------------------------------------------------
+@app.post("/api/records/{record_id}/pdf")
+def upload_pdf(record_id: str, file: UploadFile = File(...)):
+    """Attach a PDF to a record (replaces any old one)."""
+    oid = parse_object_id(record_id)
+    data = file.file.read(MAX_PDF_BYTES + 1)  # 1 extra byte detects "too big"
+    if len(data) > MAX_PDF_BYTES:
+        raise HTTPException(status_code=413, detail="PDF must be 5 MB or smaller.")
+    if not data.startswith(b"%PDF-"):         # every PDF starts with this
+        raise HTTPException(status_code=400, detail="The file is not a PDF.")
+
+    name = file.filename or "document.pdf"
+    changes = {"pdf_id": fs.put(data, filename=name), "pdf_name": name, "updated_at": now()}
+    old = collection.find_one_and_update({"_id": oid}, {"$set": changes})  # OLD doc
+    if old is None:
+        fs.delete(changes["pdf_id"])          # don't leave an orphan file
+        raise HTTPException(status_code=404, detail="Record not found.")
+    if old.get("pdf_id"):
+        fs.delete(old["pdf_id"])
+    return serialize({**old, **changes})
+
+
+@app.get("/api/records/{record_id}/pdf")
+def get_pdf(record_id: str):
+    """Open the attached PDF in the browser."""
+    doc = collection.find_one({"_id": parse_object_id(record_id)})
+    if doc is None or not doc.get("pdf_id"):
+        raise HTTPException(status_code=404, detail="PDF not found.")
+    return Response(
+        fs.get(doc["pdf_id"]).read(),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"inline; filename*=UTF-8''{quote(doc['pdf_name'])}"},
+    )
 
 
 # ---------------------------------------------------------------------------
