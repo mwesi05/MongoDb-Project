@@ -74,6 +74,17 @@ function jsonOptions(method, data) {
   };
 }
 
+function pdfUrl(id) {
+  return API_URL + "/" + encodeURIComponent(id) + "/pdf";
+}
+
+// Send a PDF as multipart form data (the browser sets the header itself)
+async function uploadPdf(id, file) {
+  const form = new FormData();
+  form.append("file", file);   // "file" must match the FastAPI parameter name
+  await request(pdfUrl(id), { method: "POST", body: form });
+}
+
 function setBusy(isBusy) {
   busy = isBusy;
   createBtn.disabled = isBusy;
@@ -100,6 +111,13 @@ function renderRecords() {
     card.appendChild(el("h3", "", rec.title));
     if (rec.category) card.appendChild(el("span", "badge", rec.category));
     if (rec.description) card.appendChild(el("p", "desc", rec.description));
+    if (rec.pdf_name) {                       // link to the attached PDF
+      const link = el("a", "", "📄 " + rec.pdf_name);
+      link.href = pdfUrl(rec.id);
+      link.target = "_blank";
+      link.style.overflowWrap = "anywhere";   // long file names wrap
+      card.appendChild(link);
+    }
     const updated = rec.updated_at ? new Date(rec.updated_at).toLocaleString() : "";
     card.appendChild(el("p", "meta", "Updated: " + updated));
 
@@ -152,9 +170,17 @@ createForm.addEventListener("submit", async (event) => {
   }
   setBusy(true);
   try {
-    await request(API_URL, jsonOptions("POST", data));
+    const created = await request(API_URL, jsonOptions("POST", data));
+    const file = $("pdf").files[0];   // grab before reset() clears it
     createForm.reset();
-    showStatus("Record created.", "success");
+    let pdfError = "";
+    if (file) {
+      try { await uploadPdf(created.id, file); }
+      catch (err) { pdfError = err.message; }
+    }
+    // The record is already saved, so don't ask the user to add it again
+    if (pdfError) showStatus("Record saved without PDF: " + pdfError + " Use Edit to attach it.", "error");
+    else showStatus("Record created.", "success");
     await loadRecords();
   } catch (err) {
     showStatus(err.message, "error");
@@ -179,6 +205,7 @@ function openEdit(rec) {
   $("edit-title").value = rec.title;
   $("edit-category").value = rec.category;
   $("edit-description").value = rec.description;
+  $("edit-pdf").value = "";   // clear the previous file choice
   editError.hidden = true;
   editDialog.showModal();
   $("edit-title").focus();
@@ -199,6 +226,8 @@ editForm.addEventListener("submit", async (event) => {
   setBusy(true);
   try {
     await request(API_URL + "/" + encodeURIComponent(id), jsonOptions("PUT", data));
+    const file = $("edit-pdf").files[0];
+    if (file) await uploadPdf(id, file);
     editDialog.close();
     showStatus("Record updated.", "success");
     await loadRecords();
