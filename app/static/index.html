@@ -31,6 +31,10 @@
           <label for="description">Description</label>
           <textarea id="description" name="description" rows="3" maxlength="1000"></textarea>
         </div>
+        <div class="field">
+          <label for="pdf">PDF file (max 5 MB)</label>
+          <input id="pdf" type="file" accept=".pdf,application/pdf">
+        </div>
         <button id="create-btn" type="submit" class="btn primary">Add record</button>
       </form>
     </section>
@@ -62,6 +66,10 @@
       <div class="field">
         <label for="edit-description">Description</label>
         <textarea id="edit-description" rows="3" maxlength="1000"></textarea>
+      </div>
+      <div class="field">
+        <label for="edit-pdf">Add or replace PDF (max 5 MB)</label>
+        <input id="edit-pdf" type="file" accept=".pdf,application/pdf">
       </div>
       <p id="edit-error" class="form-error" role="alert" hidden></p>
       <div class="dialog-actions">
